@@ -72,7 +72,7 @@ function checkForNewTasksInBackground() {
         if (!item.ID) return false;
         var s = item['OData__x0421__x0442__x0430__x0442__x04'];
         var sv = (s && s.Value) ? s.Value : (typeof s === 'string' ? s : '');
-        return sv !== 'Изпълнена';
+        return sv !== 'Изпълнена' && sv !== 'Изпълнена (Done)';
       })
       .map(function(item) { return item.ID; });
 

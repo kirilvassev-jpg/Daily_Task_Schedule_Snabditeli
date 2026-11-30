@@ -477,6 +477,7 @@ function readSharePointRows(data) {
     }
     ids.add(String(item.ID));
     var status = item['OData__x0421__x0442__x0430__x0442__x04'];
+    var statusValue = (status && status.Value) || (typeof status === 'string' ? status : 'За изпълнение');
     var deadline = item['OData__x0414__x0430__x0442__x0430__x04'];
     var deliveredOn = item['OData__x0414__x043e__x0441__x0442__x040'];
     return {
@@ -488,7 +489,7 @@ function readSharePointRows(data) {
       place: item['OData__x041c__x044f__x0441__x0442__x04'] || '',
       supplier: item['OData__x0421__x043d__x0430__x0431__x04'] || '',
       officeNote: item['OData__x0411__x0435__x043b__x0435__x04'] || '',
-      status: (status && status.Value) || (typeof status === 'string' ? status : 'За изпълнение'),
+      status: statusValue === 'Изпълнена (Done)' ? 'Изпълнена' : statusValue,
       deliveredOn: deliveredOn ? deliveredOn.split('T')[0] : '',
       note: item['OData__x0411__x0435__x043b__x04'] || '',
       createdAt: item.Created || null

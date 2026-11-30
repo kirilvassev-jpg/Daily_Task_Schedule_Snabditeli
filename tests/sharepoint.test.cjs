@@ -391,3 +391,75 @@ test('the proxy rejects driver detail edits, invalid dates, unknown fields and l
   assert.equal((await backend.request(action('update', { id: 31, status: 'Изпълнена' }), driver)).status, 204);
   assert.deepEqual(backend.updates, [{ id: 31, details: undefined }]);
 });
+
+const completionItems = [
+  { ID: 692, [statusField]: 'Изпълнена (Done)' },
+  { ID: 693, [statusField]: { Value: 'Изпълнена (Done)' } },
+  { ID: 694, [statusField]: 'Изпълнена' },
+  { ID: 695, [statusField]: { Value: 'Изпълнена' } },
+  { ID: 696, [statusField]: 'За изпълнение' },
+  { ID: 697, [statusField]: { Value: 'В процес на изпълнение' } },
+];
+
+test('office load and refresh hide both completed SharePoint statuses', async () => {
+  const { context, element, addRow, reply } = form();
+  reply(Response.json({ value: completionItems }));
+  assert.equal(await context.loadFromSharePoint(), true);
+  assert.deepEqual(Array.from(context.rows, row => row.spId), [696, 697]);
+
+  addRow({ spId: 692 });
+  addRow({ spId: 694 });
+  const draft = addRow({ spId: null, savedToSP: false });
+  reply(Response.json({ value: completionItems }));
+  assert.equal(await context.silentRefresh(), true);
+  assert.deepEqual(Array.from(context.rows, row => row.spId), [696, 697, null]);
+  assert.equal(context.rows.includes(draft), true);
+  assert.match(element('notif').innerHTML, /Задача изпълнена/);
+});
+
+test('mobile load excludes both completed statuses before rendering and notifications', async () => {
+  const file = 'Driver_view.html';
+  const html = readFileSync(join(__dirname, '..', file), 'utf8');
+  const driverScript = new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1], { filename: file });
+  const context = vm.createContext({
+    document: { addEventListener() {}, getElementById: () => ({ style: {} }) },
+    firebase: { initializeApp() {} },
+    localStorage: { getItem: key => key === 'dtToken' ? 'test-driver-token' : null },
+    navigator: {},
+    setInterval() {},
+    clearInterval() {},
+    fetch: async () => Response.json({ value: completionItems }),
+  });
+  driverScript.runInContext(context);
+
+  const notifications = [];
+  context.notifyNewTasks = rows => notifications.push(...Array.from(rows, row => row.spId));
+  context.updateStats = () => {};
+  await new Promise(resolve => { context.renderCards = resolve; });
+  assert.deepEqual(Array.from(context.rows, row => row.spId), [696, 697]);
+  assert.deepEqual(notifications, [696, 697]);
+});
+
+test('mobile background refresh only tracks and announces active SharePoint tasks', async () => {
+  const writes = [];
+  const notifications = [];
+  const context = vm.createContext({
+    Response,
+    importScripts() {},
+    firebase: { initializeApp() {}, messaging: () => ({ onBackgroundMessage() {} }) },
+    self: {
+      addEventListener() {},
+      clients: { matchAll: async () => [] },
+      registration: { showNotification: async title => notifications.push(title) },
+    },
+    fetch: async () => Response.json({ value: completionItems }),
+    caches: { open: async name => name === 'driver-auth'
+      ? { match: async () => new Response('test-driver-token') }
+      : { match: async () => Response.json([697]), put: (_, response) => writes.push(response.json()) } },
+  });
+  const file = 'firebase-messaging-sw.js';
+  vm.runInContext(readFileSync(join(__dirname, '..', file), 'utf8'), context, { filename: file });
+  await context.checkForNewTasksInBackground();
+  assert.deepEqual(await Promise.all(writes), [[696, 697]]);
+  assert.deepEqual(notifications, ['📦 1 нова задача!']);
+});

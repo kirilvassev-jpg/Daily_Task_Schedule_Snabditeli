@@ -556,7 +556,7 @@ function loadTasks(retryCount) {
         if (!item.ID) continue;
         var s = item['OData__x0421__x0442__x0430__x0442__x04'];
         var sv = (s && s.Value) ? s.Value : (typeof s === 'string' ? s : 'За изпълнение');
-        if (sv === 'Изпълнена') continue;
+        if (sv === 'Изпълнена' || sv === 'Изпълнена (Done)') continue;
         var r = {
           spId:        item.ID,
           firma:       item['OData__x0414__x043e__x0441__x0442__x04'] || '',
